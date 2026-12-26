@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuickFind — local file search demo</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:820px;margin:2rem auto;padding:0 1rem;background:#0f1115;color:#e8eaf0}
+#drop{border:2px dashed #4a5568;border-radius:12px;padding:2.5rem;text-align:center;cursor:pointer}
+#drop.over{border-color:#63b3ed;background:#1a202c}
+input[type=text]{width:100%;padding:.7rem;border-radius:8px;border:1px solid #4a5568;background:#1a202c;color:#fff;font-size:1rem;box-sizing:border-box}
+.hit{padding:.6rem 0;border-bottom:1px solid #2d3748}.hit b{color:#90cdf4}
+.snip{color:#a0aec0;font-size:.9em}.meta{color:#718096;font-size:.85em}
+label{margin-right:1rem}
+</style></head><body>
+<h1>⚡ QuickFind</h1>
+<p>Drop files here — they are indexed <b>in your browser</b> (nothing uploaded),
+then search names and text content in milliseconds. Supports regex.</p>
+<div id="drop">📂 Drop files here or click to choose<input type="file" id="picker" multiple hidden></div>
+<p id="status" class="meta">No files indexed yet. Try the built-in sample below.</p>
+<button id="sample">Load sample files</button>
+<p><input type="text" id="q" placeholder="Search… e.g. report, or regex \d{4}"></p>
+<label><input type="checkbox" id="regex"> Regex</label>
+<label><input type="checkbox" id="content" checked> Search content</label>
+<div id="results"></div>
+<script>
+let index=[];
+const $=id=>document.getElementById(id);
+async function addFiles(files){
+  for(const f of files){
+    let text="";
+    if(f.size<1e6 && /text|json|markdown|javascript|xml|csv/.test(f.type||"")||/\.(txt|md|py|js|json|csv|log)$/i.test(f.name)){
+      try{text=await f.text()}catch(e){}
+    }
+    index=index.filter(x=>x.name!==f.name);
+    index.push({name:f.name,size:f.size,text});
+  }
+  $("status").textContent=index.length+" file(s) indexed locally.";
+  run();
+}
+$("drop").onclick=()=>$("picker").click();
+$("picker").onchange=e=>addFiles(e.target.files);
+["dragover","dragenter"].forEach(ev=>$("drop").addEventListener(ev,e=>{e.preventDefault();$("drop").classList.add("over")}));
+["dragleave","drop"].forEach(ev=>$("drop").addEventListener(ev,e=>{e.preventDefault();$("drop").classList.remove("over")}));
+$("drop").addEventListener("drop",e=>addFiles(e.dataTransfer.files));
+$("sample").onclick=()=>{
+  index=[
+    {name:"report-2026.md",size:58,text:"Quarterly report: revenue grew fast this year."},
+    {name:"notes.txt",size:32,text:"remember to buy milk and eggs"},
+    {name:"todo.py",size:44,text:"# TODO: refactor the parser before Friday"},
+    {name:"photo.jpg",size:204800,text:""}];
+  $("status").textContent=index.length+" sample file(s) indexed.";
+  run();
+};
+function snippet(text,q,regex){
+  const m=regex?text.match(new RegExp(q,"i")):null;
+  const i=m?m.index:text.toLowerCase().indexOf(q.toLowerCase());
+  if(i<0)return text.slice(0,120);
+  return "…"+text.slice(Math.max(0,i-50),i+70).replace(/\n/g," ")+"…";
+}
+function run(){
+  const q=$("q").value.trim(), box=$("results");
+  if(!q){box.innerHTML="";return}
+  const t0=performance.now();let hits=[];
+  let re=null;
+  if($("regex").checked){try{re=new RegExp(q,"i")}catch(e){box.innerHTML="<p>Bad regex: "+e.message+"</p>";return}}
+  for(const f of index){
+    const nameHit=re?re.test(f.name):f.name.toLowerCase().includes(q.toLowerCase());
+    const contentHit=$("content").checked&&f.text&&(re?re.test(f.text):f.text.toLowerCase().includes(q.toLowerCase()));
+    if(nameHit||contentHit)hits.push({f,snip:contentHit?snippet(f.text,q,!!re):""});
+  }
+  const ms=(performance.now()-t0).toFixed(2);
+  box.innerHTML="<p class='meta'>"+hits.length+" hit(s) in "+ms+" ms</p>"+
+    hits.map(h=>"<div class='hit'><b>"+h.f.name+"</b> <span class='meta'>"+h.f.size+" bytes</span>"+
+      (h.snip?"<div class='snip'>"+h.snip.replace(/</g,"&lt;")+"</div>":"")+"</div>").join("");
+}
+["q","regex","content"].forEach(id=>$(id).addEventListener("input",run));
+</script></body></html>
