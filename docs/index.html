@@ -24,14 +24,16 @@ then search names and text content in milliseconds. Supports regex.</p>
 <script>
 let index=[];
 const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 async function addFiles(files){
   for(const f of files){
     let text="";
-    if(f.size<1e6 && /text|json|markdown|javascript|xml|csv/.test(f.type||"")||/\.(txt|md|py|js|json|csv|log)$/i.test(f.name)){
+    const name=f.webkitRelativePath||f.name;
+    if(f.size<=1e6 && (/text|json|markdown|javascript|xml|csv/.test(f.type||"")||/\.(txt|md|py|js|json|csv|log)$/i.test(f.name))){
       try{text=await f.text()}catch(e){}
     }
-    index=index.filter(x=>x.name!==f.name);
-    index.push({name:f.name,size:f.size,text});
+    index=index.filter(x=>x.name!==name);
+    index.push({name,size:f.size,text});
   }
   $("status").textContent=index.length+" file(s) indexed locally.";
   run();
@@ -43,10 +45,11 @@ $("picker").onchange=e=>addFiles(e.target.files);
 $("drop").addEventListener("drop",e=>addFiles(e.dataTransfer.files));
 $("sample").onclick=()=>{
   index=[
-    {name:"report-2026.md",size:58,text:"Quarterly report: revenue grew fast this year."},
-    {name:"notes.txt",size:32,text:"remember to buy milk and eggs"},
-    {name:"todo.py",size:44,text:"# TODO: refactor the parser before Friday"},
-    {name:"photo.jpg",size:204800,text:""}];
+    {name:"report-2026.md",text:"Quarterly report: revenue grew fast this year."},
+    {name:"notes.txt",text:"remember to buy milk and eggs"},
+    {name:"todo.py",text:"# TODO: refactor the parser before Friday"},
+    {name:"photo.jpg",size:204800,text:""}]
+    .map(f=>({size:new Blob([f.text]).size,...f}));
   $("status").textContent=index.length+" sample file(s) indexed.";
   run();
 };
@@ -61,7 +64,7 @@ function run(){
   if(!q){box.innerHTML="";return}
   const t0=performance.now();let hits=[];
   let re=null;
-  if($("regex").checked){try{re=new RegExp(q,"i")}catch(e){box.innerHTML="<p>Bad regex: "+e.message+"</p>";return}}
+  if($("regex").checked){try{re=new RegExp(q,"i")}catch(e){box.innerHTML="<p>Bad regex: "+esc(e.message)+"</p>";return}}
   for(const f of index){
     const nameHit=re?re.test(f.name):f.name.toLowerCase().includes(q.toLowerCase());
     const contentHit=$("content").checked&&f.text&&(re?re.test(f.text):f.text.toLowerCase().includes(q.toLowerCase()));
@@ -69,8 +72,8 @@ function run(){
   }
   const ms=(performance.now()-t0).toFixed(2);
   box.innerHTML="<p class='meta'>"+hits.length+" hit(s) in "+ms+" ms</p>"+
-    hits.map(h=>"<div class='hit'><b>"+h.f.name+"</b> <span class='meta'>"+h.f.size+" bytes</span>"+
-      (h.snip?"<div class='snip'>"+h.snip.replace(/</g,"&lt;")+"</div>":"")+"</div>").join("");
+    hits.map(h=>"<div class='hit'><b>"+esc(h.f.name)+"</b> <span class='meta'>"+h.f.size+" bytes</span>"+
+      (h.snip?"<div class='snip'>"+esc(h.snip)+"</div>":"")+"</div>").join("");
 }
 ["q","regex","content"].forEach(id=>$(id).addEventListener("input",run));
 </script></body></html>

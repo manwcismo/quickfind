@@ -57,6 +57,35 @@ class QuickFindTest(unittest.TestCase):
         self.assertEqual(s["files"], 3)
         self.assertGreater(s["total_bytes"], 0)
 
+    def test_empty_text_file_and_extensionless_text_counted(self):
+        (self.root / "empty.txt").write_text("", encoding="utf-8")
+        (self.root / "Makefile").write_text("build: all", encoding="utf-8")
+        info = build_index(self.root, self.db)
+        self.assertEqual(info["text_files"], 4)
+        self.assertEqual(stats(self.db)["text_files"], 4)
+        self.assertEqual(search(self.db, "build", content=True)["total"], 1)
+
+    def test_missing_db_is_an_error_and_not_created(self):
+        missing = Path(self.tmp.name) / "nope.db"
+        with self.assertRaises(FileNotFoundError):
+            search(missing, "report")
+        with self.assertRaises(FileNotFoundError):
+            stats(missing)
+        self.assertFalse(missing.exists())
+
+    def test_negative_limit_rejected(self):
+        with self.assertRaises(ValueError):
+            search(self.db, "report", limit=-1)
+
+    def test_cli_errors_return_1_without_traceback(self):
+        db = str(self.db)
+        self.assertEqual(main(["--db", db, "search", "[", "--regex"]), 1)
+        self.assertEqual(main(["--db", db, "search", ""]), 1)
+        self.assertEqual(
+            main(["--db", db, "index", str(Path(self.tmp.name) / "missing")]), 1)
+        missing = str(Path(self.tmp.name) / "nope.db")
+        self.assertEqual(main(["--db", missing, "search", "report"]), 1)
+
     def test_cli_roundtrip(self):
         db = str(Path(self.tmp.name) / "cli.db")
         self.assertEqual(main(["--db", db, "index", str(self.root)]), 0)
